@@ -22,7 +22,7 @@ Default source: [Amazon Fine Food Reviews](https://www.kaggle.com/datasets/snap/
 - 4–5 stars: positive (1)
 - 3 stars: neutral; excluded from binary classification
 - Missing review text and invalid ratings are excluded and counted.
-- Exact duplicate review/label pairs are removed.
+- Identical review text with conflicting binary labels is excluded as ambiguous. Remaining duplicate review text is deduplicated before splitting, preventing identical text from crossing train/test partitions.
 
 Star ratings are proxy labels, not human-annotated sentiment ground truth. See limitations below.
 
