@@ -59,6 +59,13 @@ def prepare_reviews(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     }
     work = work.loc[valid & work["rating"].ne(3)].copy()
     work["sentiment"] = work["rating"].ge(4).astype("int8")
+    label_counts = work.groupby("review_text")["sentiment"].nunique()
+    conflicting_texts = set(label_counts[label_counts > 1].index)
+    audit["conflicting_duplicate_text_groups"] = int(len(conflicting_texts))
+    audit["conflicting_duplicate_text_rows"] = int(
+        work["review_text"].isin(conflicting_texts).sum()
+    )
+    work = work.loc[~work["review_text"].isin(conflicting_texts)].copy()
     before = len(work)
     work = work.drop_duplicates(subset=["review_text"])
     audit["duplicate_rows_removed"] = int(before - len(work))
