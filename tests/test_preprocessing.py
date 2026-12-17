@@ -8,16 +8,20 @@ def test_normalize_text_removes_html_and_collapses_whitespace():
     assert normalize_text("<b>Great</b>   product") == "Great product"
 
 
-def test_prepare_reviews_maps_labels_and_excludes_neutral():
+def test_prepare_reviews_maps_labels_excludes_neutral_and_deduplicates():
+    positive = [f"excellent item number {index}" for index in range(20)]
+    negative = [f"terrible item number {index}" for index in range(20)]
+    neutral = [f"average item number {index}" for index in range(7)]
     frame = pd.DataFrame({
-        "Text": ["excellent item", "terrible item", "average item"] * 7,
-        "Score": [5, 1, 3] * 7,
+        "Text": positive + negative + neutral + [positive[0]],
+        "Score": [5] * 20 + [1] * 20 + [3] * 7 + [5],
     })
     cleaned, audit = prepare_reviews(frame)
     assert set(cleaned["sentiment"].unique()) == {0, 1}
-    assert len(cleaned) == 14
+    assert len(cleaned) == 40
     assert audit["neutral_excluded"] == 7
-    assert audit["usable_rows"] == 14
+    assert audit["duplicate_rows_removed"] == 1
+    assert audit["usable_rows"] == 40
 
 
 def test_missing_required_column_raises():
