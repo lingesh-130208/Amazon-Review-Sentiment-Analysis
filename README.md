@@ -14,7 +14,7 @@ An end-to-end, reproducible machine-learning project that classifies Amazon prod
 
 ## Dataset
 
-Default source: [Amazon Fine Food Reviews](https://www.kaggle.com/datasets/snap/amazon-fine-food-reviews). This public dataset contains food-product reviews, not every Amazon product category. Download `Reviews.csv` from the source and place it at `data/raw/Reviews.csv`, or set `AMAZON_REVIEWS_CSV` to its path. Raw data and credentials are deliberately excluded from Git.
+Default source: [Amazon Fine Food Reviews on Kaggle](https://www.kaggle.com/datasets/snap/amazon-fine-food-reviews). A public mirror of the original CSV is available at [Hugging Face](https://huggingface.co/datasets/jhan21/amazon-food-reviews-dataset/blob/main/Reviews.csv). The corpus contains 568,454 historical food-product reviews (October 1999–October 2012), not every Amazon product category and not a live feed. Download `Reviews.csv` and place it at `data/raw/Reviews.csv`, or set `AMAZON_REVIEWS_CSV` to its path. Raw data and credentials are deliberately excluded from Git.
 
 ### Label policy
 
@@ -59,6 +59,10 @@ Train first. The app intentionally does not produce predictions until a real tra
 ```bash
 pytest
 ```
+
+## Full-dataset training on GitHub Actions
+
+The workflow `.github/workflows/train-real-data.yml` downloads the public source CSV, validates its columns and file size, trains on the full available dataset, evaluates the held-out test split, and publishes the trained model plus its real evaluation report as a 30-day GitHub Actions artifact. Open the repository's **Actions** tab and select **Train on real Amazon review data** to inspect or rerun the workflow. Do not quote any metric until that workflow has completed successfully and the generated report has been inspected.
 
 ## Google Colab
 
