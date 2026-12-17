@@ -21,7 +21,21 @@ def test_prepare_reviews_maps_labels_excludes_neutral_and_deduplicates():
     assert len(cleaned) == 40
     assert audit["neutral_excluded"] == 7
     assert audit["duplicate_rows_removed"] == 1
+    assert audit["conflicting_duplicate_text_groups"] == 0
     assert audit["usable_rows"] == 40
+
+
+def test_conflicting_duplicate_text_is_excluded():
+    positive = [f"positive unique review {index}" for index in range(20)]
+    negative = [f"negative unique review {index}" for index in range(20)]
+    frame = pd.DataFrame({
+        "Text": positive + negative + ["same text with different ratings"] * 2,
+        "Score": [5] * 20 + [1] * 20 + [5, 1],
+    })
+    cleaned, audit = prepare_reviews(frame)
+    assert len(cleaned) == 40
+    assert audit["conflicting_duplicate_text_groups"] == 1
+    assert audit["conflicting_duplicate_text_rows"] == 2
 
 
 def test_missing_required_column_raises():
