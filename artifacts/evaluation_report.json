@@ -1,0 +1,85 @@
+{
+  "dataset": {
+    "source_file": "Reviews.csv",
+    "input_rows": 568454,
+    "audit": {
+      "input_rows": 568454,
+      "missing_or_empty_text": 0,
+      "invalid_rating": 0,
+      "neutral_excluded": 42640,
+      "conflicting_duplicate_text_groups": 6,
+      "conflicting_duplicate_text_rows": 25,
+      "duplicate_rows_removed": 162367,
+      "usable_rows": 363422,
+      "positive_rows": 306440,
+      "negative_rows": 56982
+    }
+  },
+  "label_policy": {
+    "negative": "1-2 stars",
+    "neutral": "3 stars excluded",
+    "positive": "4-5 stars"
+  },
+  "selection_metric": "validation F1",
+  "selected_model": "Linear SVM",
+  "validation_comparison": {
+    "Multinomial Naive Bayes": {
+      "accuracy": 0.9239526724908853,
+      "f1": 0.9562108848926563
+    },
+    "Logistic Regression": {
+      "accuracy": 0.9350278599435922,
+      "f1": 0.9605793109205117
+    },
+    "Linear SVM": {
+      "accuracy": 0.9435406204856572,
+      "f1": 0.9661675443387574
+    }
+  },
+  "held_out_test": {
+    "accuracy": 0.9425741212079521,
+    "precision": 0.9767608808160403,
+    "recall": 0.9546084941832955,
+    "f1": 0.9655576459715484,
+    "confusion_matrix": [
+      [
+        10004,
+        1392
+      ],
+      [
+        2782,
+        58507
+      ]
+    ],
+    "classification_report": {
+      "negative": {
+        "precision": 0.7824182699827937,
+        "recall": 0.8778518778518779,
+        "f1-score": 0.8273922752460507,
+        "support": 11396.0
+      },
+      "positive": {
+        "precision": 0.9767608808160403,
+        "recall": 0.9546084941832955,
+        "f1-score": 0.9655576459715484,
+        "support": 61289.0
+      },
+      "accuracy": 0.9425741212079521,
+      "macro avg": {
+        "precision": 0.879589575399417,
+        "recall": 0.9162301860175868,
+        "f1-score": 0.8964749606087996,
+        "support": 72685.0
+      },
+      "weighted avg": {
+        "precision": 0.9462906545925323,
+        "recall": 0.9425741212079521,
+        "f1-score": 0.9438952319275535,
+        "support": 72685.0
+      }
+    },
+    "train_rows": 290737,
+    "test_rows": 72685,
+    "random_state": 42
+  }
+}
