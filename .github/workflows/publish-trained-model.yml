@@ -1,0 +1,61 @@
+name: Publish trained model to repository
+
+on:
+  workflow_run:
+    workflows: ["Train on real Amazon review data"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download the trained model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: amazon-review-trained-model-and-report
+          path: artifacts
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Validate artifact size and contents
+        run: |
+          test -s artifacts/sentiment_model.joblib
+          test -s artifacts/evaluation_report.json
+          MODEL_BYTES=$(stat -c%s artifacts/sentiment_model.joblib)
+          echo "Model size: ${MODEL_BYTES} bytes"
+          if [ "$MODEL_BYTES" -ge 90000000 ]; then
+            echo "Model exceeds the safe GitHub repository file-size threshold."
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("artifacts/evaluation_report.json").read_text())
+          assert report["held_out_test"]["test_rows"] > 0
+          print("Selected model:", report["selected_model"])
+          print("Held-out test F1:", report["held_out_test"]["f1"])
+          PY
+
+      - name: Commit reproducible trained artifacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f artifacts/sentiment_model.joblib artifacts/evaluation_report.json
+          if git diff --cached --quiet; then
+            echo "No artifact changes to publish."
+          else
+            git commit -m "Publish trained Amazon review sentiment model"
+            git push origin main
+          fi
