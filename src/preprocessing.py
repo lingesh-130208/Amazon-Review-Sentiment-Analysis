@@ -60,7 +60,7 @@ def prepare_reviews(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     work = work.loc[valid & work["rating"].ne(3)].copy()
     work["sentiment"] = work["rating"].ge(4).astype("int8")
     before = len(work)
-    work = work.drop_duplicates(subset=["review_text", "sentiment"])
+    work = work.drop_duplicates(subset=["review_text"])
     audit["duplicate_rows_removed"] = int(before - len(work))
     work = work[["review_text", "sentiment"]].reset_index(drop=True)
     audit["usable_rows"] = int(len(work))
