@@ -16,9 +16,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Run unit tests
+      - name: Install application and API dependencies
+        run: pip install -r requirements-api.txt
+      - name: Run unit and API tests
         run: pytest -q
       - name: Compile Python source
-        run: python -m compileall -q app.py src tests
+        run: python -m compileall -q app.py api src tests
