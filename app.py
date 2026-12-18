@@ -10,7 +10,7 @@ from sqlalchemy import desc, select
 
 from src.predict import DEFAULT_MODEL_PATH, load_model, predict_reviews
 from src.live_ingestion import ingest_review
-from src.storage import Review, get_session, init_db
+from src.storage import Feedback, Review, get_session, init_db
 from src.drift import monitoring_snapshot
 
 st.set_page_config(page_title="Review Intelligence", page_icon="🛍️", layout="wide")
@@ -118,6 +118,23 @@ with tabs[2]:
                                      "created_at": r.created_at, "review": r.review_text} for r in rows])
             st.subheader("Latest stored events")
             st.dataframe(history, use_container_width=True)
+            product_summary = history.dropna(subset=["product"]).groupby(["product", "sentiment"]).size().unstack(fill_value=0)
+            if not product_summary.empty:
+                st.subheader("Product sentiment counts (latest 100 events)")
+                st.bar_chart(product_summary)
+            st.subheader("Human review correction")
+            options = {f"#{r.id} — {(r.product_name or r.product_id or 'Product')} — {r.predicted_sentiment}": r.id for r in rows}
+            selected_label = st.selectbox("Select a stored review to label", list(options))
+            with st.form("human_feedback_form"):
+                corrected_label = st.radio("Human-verified sentiment", ["positive", "negative"], horizontal=True)
+                correction_note = st.text_input("Correction note (optional)")
+                feedback_submit = st.form_submit_button("Save human correction")
+            if feedback_submit:
+                feedback_row = Feedback(review_id=options[selected_label], true_sentiment=corrected_label,
+                                        notes=correction_note or None)
+                db.add(feedback_row)
+                db.commit()
+                st.success("Human correction saved. It is now available to the monitoring and feedback-retraining pipeline.")
     finally:
         db.close()
 
