@@ -12,6 +12,7 @@ from sqlalchemy import desc, select
 
 from src.live_ingestion import ingest_review
 from src.explain import explain_prediction
+from src.topic_modeling import discover_themes
 from src.predict import DEFAULT_MODEL_PATH, load_model, predict_reviews
 from src.storage import Feedback, Review, get_session, init_db
 from src.drift import monitoring_snapshot
@@ -152,6 +153,21 @@ def product_analytics(limit: int = Query(default=5000, ge=1, le=20000),
             total = counts["reviews"]
             items.append({"product": name, **counts, "positive_rate": counts["positive"] / total})
         return {"items": sorted(items, key=lambda item: item["reviews"], reverse=True)}
+    finally:
+        db.close()
+
+@app.get("/v1/analytics/themes")
+def review_themes(limit: int = Query(default=1000, ge=20, le=5000),
+                  x_admin_token: str | None = Header(default=None)):
+    require_admin(x_admin_token)
+    db = get_session()
+    try:
+        rows = db.scalars(select(Review).order_by(desc(Review.created_at)).limit(limit)).all()
+        payload = [{"review_text": row.review_text, "sentiment": row.predicted_sentiment} for row in rows]
+        try:
+            return discover_themes(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
         db.close()
 
