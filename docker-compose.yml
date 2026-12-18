@@ -6,6 +6,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://reviews:reviews@db:5432/reviews
       INGESTION_API_TOKEN: ${INGESTION_API_TOKEN:?Set INGESTION_API_TOKEN in your environment}
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Set ADMIN_API_TOKEN in your environment}
       MODEL_NAME: amazon-food-finetuned-linear-svm
     depends_on:
       db:
