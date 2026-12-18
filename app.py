@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import hmac
+import joblib
 from pathlib import Path
 
 import pandas as pd
@@ -42,6 +43,7 @@ else:
 
 model_path = Path(DEFAULT_MODEL_PATH)
 report_path = model_path.parent / "evaluation_report.json"
+comparison_path = model_path.parent / "model_comparison.joblib"
 transformer_path = Path("artifacts/distilbert-amazon-reviews")
 
 if not model_path.is_file():
@@ -59,6 +61,14 @@ def get_transformer(path: str):
     return load_transformer(path)
 
 model = get_model(str(model_path))
+if comparison_path.is_file():
+    available_models = joblib.load(comparison_path)
+else:
+    available_models = {"Selected trained model": model}
+selected_model_name = st.sidebar.selectbox("Active classifier", list(available_models.keys()),
+                                           index=list(available_models.keys()).index("Linear SVM") if "Linear SVM" in available_models else 0)
+model = available_models[selected_model_name]
+st.sidebar.caption("All displayed models are fitted artifacts from the same reproducible training run.")
 init_db()
 
 tabs = st.tabs(["Live prediction", "Batch analysis", "Live operations", "Deep learning", "Evaluation", "Methodology"])
@@ -85,7 +95,7 @@ with tabs[0]:
             st.caption(explanation["warning"])
         except ValueError as exc:
             st.info(f"Explanation unavailable: {exc}")
-        st.caption("Model: saved Linear SVM / Scikit-learn pipeline")
+        st.caption(f"Model: {selected_model_name} / Scikit-learn pipeline")
 
 with tabs[1]:
     st.subheader("Batch review classification")
@@ -219,6 +229,9 @@ with tabs[4]:
         st.dataframe(matrix, use_container_width=True)
         st.write("Validation model comparison")
         st.dataframe(pd.DataFrame(report["validation_comparison"]).T, use_container_width=True)
+        if "held_out_test_comparison" in report:
+            st.write("Held-out test results for all trained candidates (diagnostic; winner was selected using validation only)")
+            st.dataframe(pd.DataFrame(report["held_out_test_comparison"]).T, use_container_width=True)
         st.write("Dataset cleaning audit")
         st.json(report["dataset"]["audit"])
     else:
