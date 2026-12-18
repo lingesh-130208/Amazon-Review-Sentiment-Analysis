@@ -18,20 +18,21 @@ The trained Scikit-learn artifact and evaluation report are already committed un
 
 ## 2. Run the API
 
-Set secrets before starting the API. Use long random values; never commit real secrets.
+Set `INGESTION_API_TOKEN`, `ADMIN_API_TOKEN`, `API_ACCESS_TOKEN`, and `DASHBOARD_PASSWORD` before production. Use long random values; never commit real secrets.
 
 PowerShell:
 ```powershell
 $env:INGESTION_API_TOKEN = "replace-with-a-long-random-token"
 $env:ADMIN_API_TOKEN = "replace-with-another-long-random-token"
+$env:API_ACCESS_TOKEN = "replace-with-a-third-long-random-token"
 $env:DATABASE_URL = "sqlite:///./data/reviews.db"
 uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000/docs` for the OpenAPI reference.
 
-- `POST /v1/predict`: immediate inference on new text.
-- `POST /v1/explain`: token-level TF-IDF/linear-model evidence for a prediction.
+- `POST /v1/predict`: immediate inference on new text (send `X-API-Token` in production).
+- `POST /v1/explain`: token-level TF-IDF/linear-model evidence for a prediction (send `X-API-Token` in production).
 - `GET /v1/analytics/themes`: authenticated NMF theme discovery over stored reviews.
 - `GET /v1/analytics/products`: authenticated product sentiment aggregates.
 - `POST /v1/ingest`: authenticated incoming review event, scored and persisted.
@@ -56,6 +57,8 @@ For a real integration, configure an authorised provider to POST each event to t
 ```bash
 export INGESTION_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export ADMIN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export API_ACCESS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export DASHBOARD_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
 docker compose up --build
 ```
 
