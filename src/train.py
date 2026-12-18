@@ -21,6 +21,7 @@ def run_training(data_path: str, output_dir: str = "artifacts") -> dict:
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     joblib.dump(result.selected_model, destination / "sentiment_model.joblib")
+    joblib.dump(result.models, destination / "model_comparison.joblib")
 
     report = {
         "dataset": {"source_file": Path(data_path).name, "input_rows": len(raw), "audit": audit},
@@ -32,6 +33,7 @@ def run_training(data_path: str, output_dir: str = "artifacts") -> dict:
         "selection_metric": "validation F1",
         "selected_model": result.selected_name,
         "validation_comparison": result.comparison,
+        "held_out_test_comparison": result.test_comparison,
         "held_out_test": result.test_metrics,
     }
     (destination / "evaluation_report.json").write_text(
