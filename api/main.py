@@ -67,6 +67,15 @@ def models():
         {"name": "distilbert-amazon-reviews", "type": "transformer", "loaded": _transformer is not None},
     ]}
 
+def require_api_access(token: str | None) -> None:
+    if os.getenv("APP_ENV", "development").lower() != "production":
+        return
+    expected = os.getenv("API_ACCESS_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Set API_ACCESS_TOKEN before production inference.")
+    if token != expected:
+        raise HTTPException(status_code=401, detail="Invalid API access token.")
+
 def require_admin(token: str | None) -> None:
     expected = os.getenv("ADMIN_API_TOKEN")
     if not expected:
@@ -80,7 +89,8 @@ def require_model():
     return _model
 
 @app.post("/v1/predict")
-def predict(request: PredictionRequest):
+def predict(request: PredictionRequest, x_api_token: str | None = Header(default=None)):
+    require_api_access(x_api_token)
     model = require_model()
     try:
         return {"results": predict_reviews(model, [request.review_text]), "model": MODEL_NAME}
@@ -88,14 +98,16 @@ def predict(request: PredictionRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/v1/explain")
-def explain(request: PredictionRequest):
+def explain(request: PredictionRequest, x_api_token: str | None = Header(default=None)):
+    require_api_access(x_api_token)
     try:
         return explain_prediction(require_model(), request.review_text)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/v1/predict/transformer")
-def predict_transformer(request: PredictionRequest):
+def predict_transformer(request: PredictionRequest, x_api_token: str | None = Header(default=None)):
+    require_api_access(x_api_token)
     if _transformer is None:
         raise HTTPException(status_code=503, detail="Fine-tuned transformer artifact is not installed.")
     try:
