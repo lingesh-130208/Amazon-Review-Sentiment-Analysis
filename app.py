@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import hmac
 from pathlib import Path
 
 import pandas as pd
@@ -18,6 +20,25 @@ from src.topic_modeling import discover_themes
 st.set_page_config(page_title="Review Intelligence", page_icon="🛍️", layout="wide")
 st.title("Amazon Product Review Intelligence")
 st.caption("Real trained-model inference • review ingestion • feedback monitoring • reproducible evaluation")
+
+# Production deployments must set a dashboard password in the hosting platform's secret manager.
+dashboard_password = os.getenv("DASHBOARD_PASSWORD")
+if os.getenv("APP_ENV", "development").lower() == "production" and not dashboard_password:
+    st.error("DASHBOARD_PASSWORD must be configured before running in production.")
+    st.stop()
+if dashboard_password:
+    if not st.session_state.get("dashboard_authenticated", False):
+        with st.form("dashboard_login"):
+            entered = st.text_input("Dashboard password", type="password")
+            login = st.form_submit_button("Sign in")
+        if login and hmac.compare_digest(entered, dashboard_password):
+            st.session_state["dashboard_authenticated"] = True
+            st.rerun()
+        elif login:
+            st.error("Incorrect password.")
+        st.stop()
+else:
+    st.warning("Development mode: dashboard authentication is disabled. Set DASHBOARD_PASSWORD before deployment.")
 
 model_path = Path(DEFAULT_MODEL_PATH)
 report_path = model_path.parent / "evaluation_report.json"
