@@ -25,6 +25,8 @@ class TrainingResult:
     selected_model: Pipeline
     comparison: dict[str, dict[str, float]]
     test_metrics: dict[str, Any]
+    models: dict[str, Pipeline]
+    test_comparison: dict[str, dict[str, float]]
 
 
 def build_pipeline(classifier: Any) -> Pipeline:
@@ -93,8 +95,21 @@ def train_and_evaluate(
         }
 
     winner = max(comparison, key=lambda name: (comparison[name]["f1"], comparison[name]["accuracy"]))
-    final_model = build_pipeline(candidates[winner])
-    final_model.fit(x_train, y_train)
+    # Refit every candidate on the complete training partition so each model is usable.
+    fitted_models: dict[str, Pipeline] = {}
+    test_comparison: dict[str, dict[str, float]] = {}
+    for name, classifier in candidates.items():
+        fitted = build_pipeline(classifier)
+        fitted.fit(x_train, y_train)
+        fitted_models[name] = fitted
+        candidate_prediction = fitted.predict(x_test)
+        test_comparison[name] = {
+            "accuracy": float(accuracy_score(y_test, candidate_prediction)),
+            "precision": float(precision_score(y_test, candidate_prediction, zero_division=0)),
+            "recall": float(recall_score(y_test, candidate_prediction, zero_division=0)),
+            "f1": float(f1_score(y_test, candidate_prediction, zero_division=0)),
+        }
+    final_model = fitted_models[winner]
     y_pred = final_model.predict(x_test)
 
     metrics = {
@@ -112,4 +127,4 @@ def train_and_evaluate(
         "test_rows": int(len(y_test)),
         "random_state": int(random_state),
     }
-    return TrainingResult(winner, final_model, comparison, metrics)
+    return TrainingResult(winner, final_model, comparison, metrics, fitted_models, test_comparison)
