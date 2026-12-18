@@ -31,6 +31,9 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 Open `http://127.0.0.1:8000/docs` for the OpenAPI reference.
 
 - `POST /v1/predict`: immediate inference on new text.
+- `POST /v1/explain`: token-level TF-IDF/linear-model evidence for a prediction.
+- `GET /v1/analytics/themes`: authenticated NMF theme discovery over stored reviews.
+- `GET /v1/analytics/products`: authenticated product sentiment aggregates.
 - `POST /v1/ingest`: authenticated incoming review event, scored and persisted.
 - `GET /v1/reviews`: authenticated review history.
 - `GET /v1/analytics/products`: authenticated product sentiment aggregates.
@@ -56,7 +59,7 @@ export ADMIN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe
 docker compose up --build
 ```
 
-The Compose stack runs FastAPI and PostgreSQL. Mount the trained `artifacts/` directory read-only. Configure a persistent volume for PostgreSQL and store secrets in the deployment platform's secret manager.
+The Compose stack runs the Streamlit dashboard at port 8501, the FastAPI service at port 8000, and PostgreSQL. Both app containers share the persistent database and read-only trained-model artifacts. Mount the trained `artifacts/` directory read-only. Configure a persistent volume for PostgreSQL and store secrets in the deployment platform's secret manager.
 
 ## 4. Optional deep-learning fine-tuning
 
@@ -79,7 +82,7 @@ For continuous individual review text, connect a third-party provider that is au
 
 - SQLite is suitable for local development. Use PostgreSQL for deployment.
 - Persist the database volume; container-local filesystems may be ephemeral.
-- Human feedback is stored separately from model predictions and protected by `ADMIN_API_TOKEN`.
+- Human feedback is stored separately from model predictions and protected by `ADMIN_API_TOKEN`. Use `python -m src.train_with_feedback --data data/raw/Reviews.csv` to retrain the baseline with the latest human-verified corrections; the script keeps a timestamped model version and a held-out evaluation report.
 - Monitoring reports review volume, prediction mix and measured accuracy on human-labelled feedback. Prediction mix alone is not proof of model drift.
 - Retraining must use reviewed labels and a new held-out evaluation. Do not silently overwrite a model without checking its report and version.
 - Back up the database and model artifacts; rotate ingestion/admin tokens.
