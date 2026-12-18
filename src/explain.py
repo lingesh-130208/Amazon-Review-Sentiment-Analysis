@@ -11,13 +11,17 @@ def explain_prediction(model: Any, text: str, top_k: int = 8) -> dict:
         raise ValueError("Explanation is supported for TF-IDF pipelines only.")
     vectorizer = model.named_steps["tfidf"]
     classifier = model.named_steps["classifier"]
-    if not hasattr(classifier, "coef_"):
-        raise ValueError("The selected classifier does not expose linear feature weights.")
     matrix = vectorizer.transform([text])
     names = vectorizer.get_feature_names_out()
-    raw_weights = classifier.coef_
-    # Binary linear classifiers expose one separating row; MultinomialNB exposes one row per class.
-    weights = raw_weights[1] - raw_weights[0] if raw_weights.shape[0] == 2 else raw_weights[0]
+    if hasattr(classifier, "coef_"):
+        raw_weights = classifier.coef_
+        # Binary linear classifiers expose one separating row; two-row models expose one per class.
+        weights = raw_weights[1] - raw_weights[0] if raw_weights.shape[0] == 2 else raw_weights[0]
+    elif hasattr(classifier, "feature_log_prob_") and classifier.feature_log_prob_.shape[0] == 2:
+        # Naive Bayes evidence is the log-likelihood ratio for positive vs negative.
+        weights = classifier.feature_log_prob_[1] - classifier.feature_log_prob_[0]
+    else:
+        raise ValueError("The selected classifier does not expose explainable binary feature weights.")
     indices = matrix.indices
     contributions = matrix.data * weights[indices]
     terms = [(str(names[index]), float(value)) for index, value in zip(indices, contributions)]
