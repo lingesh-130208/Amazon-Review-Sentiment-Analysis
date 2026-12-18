@@ -12,6 +12,8 @@ from src.predict import DEFAULT_MODEL_PATH, load_model, predict_reviews
 from src.live_ingestion import ingest_review
 from src.storage import Feedback, Review, get_session, init_db
 from src.drift import monitoring_snapshot
+from src.explain import explain_prediction
+from src.topic_modeling import discover_themes
 
 st.set_page_config(page_title="Review Intelligence", page_icon="🛍️", layout="wide")
 st.title("Amazon Product Review Intelligence")
@@ -50,8 +52,18 @@ with tabs[0]:
         else:
             st.error("NEGATIVE")
         if "decision_score" in result:
-            st.metric("Linear decision margin", f"{result['decision_score']:.4f}")
+            st.metric("Linear decision margin", f"{{result['decision_score']:.4f}}")
             st.caption("A decision margin is not a calibrated probability.")
+        try:
+            explanation = explain_prediction(model, review)
+            left, right = st.columns(2)
+            left.write("Positive evidence")
+            left.dataframe(pd.DataFrame(explanation["positive_drivers"]), use_container_width=True)
+            right.write("Negative evidence")
+            right.dataframe(pd.DataFrame(explanation["negative_drivers"]), use_container_width=True)
+            st.caption(explanation["warning"])
+        except ValueError as exc:
+            st.info(f"Explanation unavailable: {{exc}}")
         st.caption("Model: saved Linear SVM / Scikit-learn pipeline")
 
 with tabs[1]:
@@ -109,6 +121,20 @@ with tabs[2]:
     for alert in snapshot["alerts"]:
         st.warning(alert)
     st.caption(snapshot["monitoring_note"])
+    if st.button("Discover themes in stored reviews"):
+        db_for_topics = get_session()
+        try:
+            topic_rows = db_for_topics.scalars(select(Review).order_by(desc(Review.created_at)).limit(1000)).all()
+            theme_input = [{"review_text": row.review_text, "sentiment": row.predicted_sentiment} for row in topic_rows]
+            st.session_state["review_themes"] = discover_themes(theme_input)
+        except ValueError as exc:
+            st.warning(str(exc))
+        finally:
+            db_for_topics.close()
+    if "review_themes" in st.session_state:
+        st.subheader("Unsupervised review themes")
+        st.caption(st.session_state["review_themes"]["note"])
+        st.dataframe(pd.DataFrame(st.session_state["review_themes"]["topics"]), use_container_width=True)
     db = get_session()
     try:
         rows = db.scalars(select(Review).order_by(desc(Review.created_at)).limit(100)).all()
