@@ -52,7 +52,7 @@ with tabs[0]:
         else:
             st.error("NEGATIVE")
         if "decision_score" in result:
-            st.metric("Linear decision margin", f"{{result['decision_score']:.4f}}")
+            st.metric("Linear decision margin", f"{result['decision_score']:.4f}")
             st.caption("A decision margin is not a calibrated probability.")
         try:
             explanation = explain_prediction(model, review)
@@ -63,7 +63,7 @@ with tabs[0]:
             right.dataframe(pd.DataFrame(explanation["negative_drivers"]), use_container_width=True)
             st.caption(explanation["warning"])
         except ValueError as exc:
-            st.info(f"Explanation unavailable: {{exc}}")
+            st.info(f"Explanation unavailable: {exc}")
         st.caption("Model: saved Linear SVM / Scikit-learn pipeline")
 
 with tabs[1]:
