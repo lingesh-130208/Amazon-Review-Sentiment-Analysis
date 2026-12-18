@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import os
+from collections import defaultdict
+from pathlib import Path
 from typing import Any
+
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
@@ -14,11 +17,13 @@ from src.drift import monitoring_snapshot
 
 app = FastAPI(
     title="Review Intelligence API",
-    version="1.0.0",
-    description="Real-time sentiment inference, authorised review ingestion, feedback and monitoring.",
+    version="1.1.0",
+    description="Real-time sentiment inference, authorised review ingestion, product analytics, feedback and monitoring.",
 )
 _model: Any = None
+_transformer: Any = None
 MODEL_NAME = os.getenv("MODEL_NAME", "amazon-fine-food-linear-svm")
+TRANSFORMER_PATH = Path(os.getenv("TRANSFORMER_MODEL_PATH", "artifacts/distilbert-amazon-reviews"))
 
 class PredictionRequest(BaseModel):
     review_text: str = Field(min_length=1, max_length=20_000)
@@ -37,18 +42,32 @@ class FeedbackRequest(BaseModel):
 
 @app.on_event("startup")
 def startup() -> None:
-    global _model
+    global _model, _transformer
     init_db()
     if DEFAULT_MODEL_PATH.is_file():
         _model = load_model(DEFAULT_MODEL_PATH)
+    if (TRANSFORMER_PATH / "config.json").is_file():
+        try:
+            from src.deep_predict import load_transformer
+            _transformer = load_transformer(str(TRANSFORMER_PATH))
+        except Exception:
+            _transformer = None
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model_loaded": _model is not None, "model_name": MODEL_NAME}
+    return {"status": "ok", "model_loaded": _model is not None,
+            "transformer_loaded": _transformer is not None, "model_name": MODEL_NAME}
+
+@app.get("/v1/models")
+def models():
+    return {"available": [
+        {"name": MODEL_NAME, "type": "scikit-learn", "loaded": _model is not None},
+        {"name": "distilbert-amazon-reviews", "type": "transformer", "loaded": _transformer is not None},
+    ]}
 
 def require_model():
     if _model is None:
-        raise HTTPException(status_code=503, detail="No trained model artifact is installed.")
+        raise HTTPException(status_code=503, detail="No trained Scikit-learn model artifact is installed.")
     return _model
 
 @app.post("/v1/predict")
@@ -56,6 +75,17 @@ def predict(request: PredictionRequest):
     model = require_model()
     try:
         return {"results": predict_reviews(model, [request.review_text]), "model": MODEL_NAME}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/v1/predict/transformer")
+def predict_transformer(request: PredictionRequest):
+    if _transformer is None:
+        raise HTTPException(status_code=503, detail="Fine-tuned transformer artifact is not installed.")
+    try:
+        from src.deep_predict import predict_transformer as run_transformer
+        return {"results": run_transformer(_transformer, [request.review_text]),
+                "model": "distilbert-amazon-reviews"}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -67,8 +97,7 @@ def ingest(request: IngestRequest, x_ingestion_token: str | None = Header(defaul
     if x_ingestion_token != expected:
         raise HTTPException(status_code=401, detail="Invalid ingestion token.")
     try:
-        result = ingest_review(request.model_dump(), require_model(), MODEL_NAME)
-        return result
+        return ingest_review(request.model_dump(), require_model(), MODEL_NAME)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -89,8 +118,32 @@ def list_reviews(limit: int = Query(default=100, ge=1, le=500), product_id: str 
     finally:
         db.close()
 
+@app.get("/v1/analytics/products")
+def product_analytics(limit: int = Query(default=5000, ge=1, le=20000)):
+    db = get_session()
+    try:
+        rows = db.scalars(select(Review).order_by(desc(Review.created_at)).limit(limit)).all()
+        grouped = defaultdict(lambda: {"reviews": 0, "positive": 0, "negative": 0})
+        for row in rows:
+            key = row.product_name or row.product_id or "Unspecified product"
+            grouped[key]["reviews"] += 1
+            grouped[key][row.predicted_sentiment] += 1
+        items = []
+        for name, counts in grouped.items():
+            total = counts["reviews"]
+            items.append({"product": name, **counts, "positive_rate": counts["positive"] / total})
+        return {"items": sorted(items, key=lambda item: item["reviews"], reverse=True)}
+    finally:
+        db.close()
+
 @app.post("/v1/reviews/{review_id}/feedback")
-def add_feedback(review_id: int, request: FeedbackRequest):
+def add_feedback(review_id: int, request: FeedbackRequest,
+                 x_admin_token: str | None = Header(default=None)):
+    expected = os.getenv("ADMIN_API_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Set ADMIN_API_TOKEN before enabling human feedback.")
+    if x_admin_token != expected:
+        raise HTTPException(status_code=401, detail="Invalid admin token.")
     label = request.true_sentiment.strip().lower()
     if label not in {"positive", "negative"}:
         raise HTTPException(status_code=422, detail="true_sentiment must be positive or negative")
