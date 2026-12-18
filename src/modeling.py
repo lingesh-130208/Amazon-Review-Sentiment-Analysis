@@ -56,8 +56,9 @@ def train_and_evaluate(
     """Compare candidate models on validation data and test the winner once.
 
     The data is split before any vectorizer is fitted. A validation split is
-    drawn only from the training partition. The held-out test split is not
-    involved in model selection or preprocessing.
+    drawn only from the training partition. Every final candidate is refitted
+    on the training partition; the held-out test split is used only for final
+    reporting and never for model selection.
     """
     x = np.asarray(texts, dtype=object)
     y = np.asarray(labels, dtype=np.int8)
