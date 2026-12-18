@@ -13,6 +13,18 @@ services:
         condition: service_healthy
     volumes:
       - ./artifacts:/app/artifacts:ro
+  web:
+    build: .
+    command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    ports:
+      - "8501:8501"
+    environment:
+      DATABASE_URL: postgresql+psycopg://reviews:reviews@db:5432/reviews
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./artifacts:/app/artifacts:ro
   db:
     image: postgres:16
     environment:
