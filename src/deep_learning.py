@@ -23,10 +23,13 @@ DEFAULT_BASE_MODEL = "distilbert-base-uncased"
 def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str = "artifacts/distilbert-amazon-reviews",
                           base_model: str = DEFAULT_BASE_MODEL, epochs: int = 2,
                           batch_size: int = 8, max_length: int = 192) -> dict[str, Any]:
-    if len(texts) != len(labels) or len(texts) < 40 or set(labels) != {0, 1}:
-        raise ValueError("Need at least 40 labelled reviews with both classes.")
-    x_train, x_test, y_train, y_test = train_test_split(
+    if len(texts) != len(labels) or len(texts) < 60 or set(labels) != {0, 1}:
+        raise ValueError("Need at least 60 labelled reviews with both classes.")
+    x_train, x_temp, y_train, y_temp = train_test_split(
         texts, labels, test_size=0.2, random_state=42, stratify=labels
+    )
+    x_val, x_test, y_val, y_test = train_test_split(
+        x_temp, y_temp, test_size=0.5, random_state=42, stratify=y_temp
     )
     tokenizer = AutoTokenizer.from_pretrained(base_model)
     model = AutoModelForSequenceClassification.from_pretrained(
@@ -35,12 +38,14 @@ def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str =
     )
     def encode(batch):
         return tokenizer(batch["text"], truncation=True, padding="max_length", max_length=max_length)
-    train_ds = Dataset.from_dict({"text": x_train, "labels": y_train}).map(encode, batched=True)
-    test_ds = Dataset.from_dict({"text": x_test, "labels": y_test}).map(encode, batched=True)
-    train_ds = train_ds.remove_columns(["text"])
-    test_ds = test_ds.remove_columns(["text"])
-    train_ds.set_format("torch")
-    test_ds.set_format("torch")
+    def make_dataset(text, label):
+        dataset = Dataset.from_dict({"text": text, "labels": label}).map(encode, batched=True)
+        dataset = dataset.remove_columns(["text"])
+        dataset.set_format("torch")
+        return dataset
+    train_ds = make_dataset(x_train, y_train)
+    val_ds = make_dataset(x_val, y_val)
+    test_ds = make_dataset(x_test, y_test)
     def metrics(eval_pred):
         logits, truth = eval_pred
         pred = np.argmax(logits, axis=1)
@@ -48,6 +53,7 @@ def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str =
             truth, pred, average="binary", zero_division=0
         )
         return {"accuracy": accuracy_score(truth, pred), "precision": precision, "recall": recall, "f1": f1}
+    import torch
     args = TrainingArguments(
         output_dir=output_dir, num_train_epochs=epochs,
         per_device_train_batch_size=batch_size,
@@ -55,18 +61,20 @@ def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str =
         evaluation_strategy="epoch", save_strategy="epoch",
         load_best_model_at_end=True, metric_for_best_model="f1",
         greater_is_better=True, logging_steps=100,
-        report_to="none", fp16=bool(__import__("torch").cuda.is_available()),
+        report_to="none", fp16=torch.cuda.is_available(),
     )
     trainer = Trainer(model=model, args=args, train_dataset=train_ds,
-                      eval_dataset=test_ds, compute_metrics=metrics)
+                      eval_dataset=val_ds, compute_metrics=metrics)
     trainer.train()
-    evaluation = trainer.evaluate()
+    # The test set is not used for checkpoint selection or early stopping.
+    evaluation = trainer.evaluate(eval_dataset=test_ds, metric_key_prefix="test")
     trainer.save_model(output_dir)
     tokenizer.save_pretrained(output_dir)
     report = {
         "model_type": "DistilBERT fine-tuned on supplied Amazon review labels",
-        "base_model": base_model, "train_rows": len(x_train), "test_rows": len(x_test),
-        "epochs": epochs, "max_length": max_length, "evaluation": evaluation,
+        "base_model": base_model, "train_rows": len(x_train),
+        "validation_rows": len(x_val), "test_rows": len(x_test),
+        "epochs": epochs, "max_length": max_length, "held_out_test": evaluation,
         "artifact_dir": output_dir,
     }
     Path(output_dir).mkdir(parents=True, exist_ok=True)
