@@ -14,11 +14,11 @@ A real-data sentiment-analysis and review-operations platform. The repository co
 
 ## Existing verified baseline
 
-The committed `artifacts/evaluation_report.json` was produced by a successful full-corpus GitHub Actions training run. It records 568,454 source rows and 363,422 usable rows after cleaning/deduplication. The selected model is Linear SVM. Held-out test metrics: accuracy 94.26%, precision 97.68%, recall 95.46%, F1 96.56%. The binary dataset is imbalanced, so consult macro-F1 and the class-level report rather than accuracy alone. Ratings are proxy labels, not human-annotated sentiment ground truth.
+The committed `artifacts/evaluation_report.json` was produced by a successful full-corpus GitHub Actions training run. It records 568,454 source rows and 363,422 usable rows after cleaning/deduplication. The selected model is Linear SVM. All three fitted Scikit-learn candidates (Multinomial Naive Bayes, Logistic Regression and Linear SVM) are saved as deployable artifacts so the dashboard/API can switch models. Held-out test metrics: accuracy 94.26%, precision 97.68%, recall 95.46%, F1 96.56%. The binary dataset is imbalanced, so consult macro-F1 and the class-level report rather than accuracy alone. Ratings are proxy labels, not human-annotated sentiment ground truth.
 
 ## Working application capabilities
 
-- Single-review inference using the saved model artifact.
+- Single-review inference with selectable trained Naive Bayes, Logistic Regression and Linear SVM artifacts.
 - Batch CSV prediction and result export.
 - Incoming event form in Streamlit with validation, deduplication and persistent storage.
 - FastAPI endpoint for authorised review-source webhooks.
