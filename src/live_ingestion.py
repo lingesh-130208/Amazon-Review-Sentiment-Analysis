@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from src.storage import Review, get_session
 from src.predict import predict_reviews
 
@@ -40,7 +41,16 @@ def ingest_review(payload: dict[str, Any], model: Any, model_name: str = "sentim
             source_created_at=created,
         )
         db.add(row)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Concurrent duplicate webhook deliveries can race between the first lookup and insert.
+            db.rollback()
+            existing = db.scalar(select(Review).where(Review.text_hash == digest))
+            if existing:
+                return {"id": existing.id, "duplicate": True, "sentiment": existing.predicted_sentiment,
+                        "model": existing.model_name}
+            raise
         db.refresh(row)
         return {"id": row.id, "duplicate": False, "sentiment": row.predicted_sentiment,
                 "decision_score": row.decision_score, "model": row.model_name}
