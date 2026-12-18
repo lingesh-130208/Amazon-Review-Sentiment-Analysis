@@ -11,12 +11,13 @@ def main():
     parser.add_argument("--output", default="artifacts/distilbert-amazon-reviews")
     parser.add_argument("--base-model", default="distilbert-base-uncased")
     parser.add_argument("--epochs", type=int, default=2)
-    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--max-length", type=int, default=192)
     args = parser.parse_args()
     prepared, audit = prepare_reviews(load_reviews(args.data))
     report = fine_tune_transformer(
         prepared.review_text.tolist(), prepared.sentiment.astype(int).tolist(),
-        args.output, args.base_model, args.epochs, args.batch_size,
+        args.output, args.base_model, args.epochs, args.batch_size, args.max_length,
     )
     report["dataset_audit"] = audit
     print(report)
