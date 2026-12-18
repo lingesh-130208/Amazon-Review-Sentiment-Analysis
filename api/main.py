@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
 from src.live_ingestion import ingest_review
+from src.explain import explain_prediction
 from src.predict import DEFAULT_MODEL_PATH, load_model, predict_reviews
 from src.storage import Feedback, Review, get_session, init_db
 from src.drift import monitoring_snapshot
@@ -82,6 +83,13 @@ def predict(request: PredictionRequest):
     model = require_model()
     try:
         return {"results": predict_reviews(model, [request.review_text]), "model": MODEL_NAME}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@app.post("/v1/explain")
+def explain(request: PredictionRequest):
+    try:
+        return explain_prediction(require_model(), request.review_text)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
