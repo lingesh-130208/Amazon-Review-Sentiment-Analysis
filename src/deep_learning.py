@@ -22,7 +22,7 @@ DEFAULT_BASE_MODEL = "distilbert-base-uncased"
 
 def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str = "artifacts/distilbert-amazon-reviews",
                           base_model: str = DEFAULT_BASE_MODEL, epochs: int = 2,
-                          batch_size: int = 8, max_length: int = 192) -> dict[str, Any]:
+                          batch_size: int = 4, max_length: int = 192) -> dict[str, Any]:
     if len(texts) != len(labels) or len(texts) < 60 or set(labels) != {0, 1}:
         raise ValueError("Need at least 60 labelled reviews with both classes.")
     x_train, x_temp, y_train, y_temp = train_test_split(
@@ -58,6 +58,7 @@ def fine_tune_transformer(texts: list[str], labels: list[int], output_dir: str =
         output_dir=output_dir, num_train_epochs=epochs,
         per_device_train_batch_size=batch_size,
         per_device_eval_batch_size=batch_size * 2,
+        gradient_accumulation_steps=2, gradient_checkpointing=True,
         eval_strategy="epoch", save_strategy="epoch",
         load_best_model_at_end=True, metric_for_best_model="f1",
         greater_is_better=True, logging_steps=100,
