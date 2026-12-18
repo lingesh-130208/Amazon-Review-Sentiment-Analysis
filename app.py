@@ -1,4 +1,4 @@
-"""Streamlit user interface for the trained sentiment classifier."""
+"""Streamlit control centre for real review sentiment analysis."""
 from __future__ import annotations
 
 import json
@@ -6,132 +6,178 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from sqlalchemy import desc, select
 
 from src.predict import DEFAULT_MODEL_PATH, load_model, predict_reviews
+from src.live_ingestion import ingest_review
+from src.storage import Review, get_session, init_db
+from src.drift import monitoring_snapshot
 
-st.set_page_config(page_title="Amazon Review Sentiment", page_icon="🛍️", layout="wide")
-st.title("Amazon Product Review Sentiment Analysis")
-st.caption("Classify review text with a trained Scikit-learn model.")
+st.set_page_config(page_title="Review Intelligence", page_icon="🛍️", layout="wide")
+st.title("Amazon Product Review Intelligence")
+st.caption("Real trained-model inference • review ingestion • feedback monitoring • reproducible evaluation")
 
 model_path = Path(DEFAULT_MODEL_PATH)
 report_path = model_path.parent / "evaluation_report.json"
+transformer_path = Path("artifacts/distilbert-amazon-reviews")
 
 if not model_path.is_file():
-    st.warning(
-        "A trained model is not available yet. This application does not create "
-        "sample predictions. Download the real review dataset and run the training "
-        "command shown below."
-    )
-    st.code(
-        "pip install -r requirements.txt\n"
-        "python -m src.train --data data/raw/Reviews.csv\n"
-        "streamlit run app.py"
-    )
+    st.error("The trained Scikit-learn model artifact is missing. No sample predictions are generated.")
+    st.code("python -m src.train --data data/raw/Reviews.csv\nstreamlit run app.py")
     st.stop()
-
 
 @st.cache_resource
 def get_model(path: str):
     return load_model(path)
 
+@st.cache_resource
+def get_transformer(path: str):
+    from src.deep_predict import load_transformer
+    return load_transformer(path)
 
 model = get_model(str(model_path))
-single_tab, batch_tab, metrics_tab, method_tab = st.tabs(
-    ["Single review", "Batch CSV", "Evaluation", "Methodology"]
-)
+init_db()
 
-with single_tab:
-    st.subheader("Analyze a product review")
-    review = st.text_area(
-        "Review text",
-        placeholder="Paste a real customer review...",
-        height=150,
-    )
-    if st.button("Predict sentiment", type="primary", disabled=not review.strip()):
-        prediction = predict_reviews(model, [review])[0]
-        if prediction["sentiment"] == "positive":
-            st.success("Predicted sentiment: POSITIVE")
+tabs = st.tabs(["Live prediction", "Batch analysis", "Live operations", "Deep learning", "Evaluation", "Methodology"])
+
+with tabs[0]:
+    st.subheader("Instant review inference")
+    review = st.text_area("Review text", placeholder="Enter a real customer review...", height=150, key="single_review")
+    if st.button("Analyse review", type="primary", disabled=not review.strip()):
+        result = predict_reviews(model, [review])[0]
+        if result["sentiment"] == "positive":
+            st.success("POSITIVE")
         else:
-            st.error("Predicted sentiment: NEGATIVE")
-        if "decision_score" in prediction:
-            st.caption(
-                f"Linear decision margin: {prediction['decision_score']:.4f}. "
-                "This is not a probability or confidence percentage."
-            )
+            st.error("NEGATIVE")
+        if "decision_score" in result:
+            st.metric("Linear decision margin", f"{result['decision_score']:.4f}")
+            st.caption("A decision margin is not a calibrated probability.")
+        st.caption("Model: saved Linear SVM / Scikit-learn pipeline")
 
-with batch_tab:
-    st.subheader("Classify a CSV of reviews")
-    uploaded = st.file_uploader("Upload a CSV containing review text", type=["csv"])
+with tabs[1]:
+    st.subheader("Batch review classification")
+    uploaded = st.file_uploader("Upload CSV with review text", type=["csv"], key="batch_file")
     if uploaded is not None:
         frame = pd.read_csv(uploaded)
-        if frame.empty or len(frame.columns) == 0:
-            st.error("The uploaded CSV is empty.")
+        if frame.empty:
+            st.error("The uploaded CSV has no rows.")
         else:
-            text_column = st.selectbox("Review text column", list(frame.columns))
-            if st.button("Classify reviews", type="primary"):
-                text = frame[text_column].fillna("").astype(str).str.strip()
+            column = st.selectbox("Review text column", list(frame.columns))
+            if st.button("Classify CSV", type="primary"):
+                text = frame[column].fillna("").astype(str).str.strip()
                 valid = text.ne("")
                 if not valid.any():
-                    st.error("No non-empty reviews were found in the selected column.")
+                    st.error("No non-empty review text was found.")
                 else:
-                    predictions = predict_reviews(model, text.loc[valid].tolist())
-                    output = frame.loc[valid].copy()
-                    output["predicted_sentiment"] = [
-                        item["sentiment"] for item in predictions
-                    ]
-                    st.dataframe(output, use_container_width=True)
-                    st.download_button(
-                        "Download predictions",
-                        output.to_csv(index=False).encode("utf-8"),
-                        "amazon_review_predictions.csv",
-                        "text/csv",
-                    )
-                    st.caption(
-                        f"Classified {len(output):,} reviews; "
-                        f"skipped {int((~valid).sum()):,} empty rows."
-                    )
+                    outputs = predict_reviews(model, text.loc[valid].tolist())
+                    result = frame.loc[valid].copy()
+                    result["predicted_sentiment"] = [x["sentiment"] for x in outputs]
+                    result["decision_score"] = [x.get("decision_score") for x in outputs]
+                    st.dataframe(result, use_container_width=True)
+                    st.download_button("Download analysed CSV", result.to_csv(index=False).encode("utf-8"),
+                                       "review_sentiment_results.csv", "text/csv")
+                    st.caption(f"Processed {len(result):,} rows; skipped {int((~valid).sum()):,} empty rows.")
 
-with metrics_tab:
-    st.subheader("Held-out test evaluation")
+with tabs[2]:
+    st.subheader("Incoming review event ingestion")
+    st.info("Submit a new review event here, or send authorised source events to the FastAPI endpoint POST /v1/ingest. This is live processing of received events; it does not scrape Amazon by itself.")
+    with st.form("ingest_review_form"):
+        product_id = st.text_input("Product ID / ASIN (optional)")
+        product_name = st.text_input("Product name (optional)")
+        source = st.text_input("Source", value="manual_dashboard")
+        event_text = st.text_area("New review text", height=120)
+        submitted = st.form_submit_button("Ingest and score event", type="primary")
+    if submitted:
+        try:
+            event = {"review_text": event_text, "source": source, "product_id": product_id or None,
+                     "product_name": product_name or None}
+            saved = ingest_review(event, model, "amazon-food-linear-svm")
+            if saved["duplicate"]:
+                st.warning(f"Duplicate event detected. Existing review record #{saved['id']} was retained.")
+            else:
+                st.success(f"Review #{saved['id']} stored and scored as {saved['sentiment'].upper()}.")
+        except ValueError as exc:
+            st.error(str(exc))
+    snapshot = monitoring_snapshot()
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Stored reviews", snapshot["total_reviews"])
+    c2.metric("Positive", snapshot["predicted_positive"])
+    c3.metric("Negative", snapshot["predicted_negative"])
+    c4.metric("Human-labelled feedback", snapshot["human_feedback_count"])
+    if snapshot["feedback_accuracy"] is not None:
+        st.metric("Accuracy on human feedback", f"{snapshot['feedback_accuracy']:.1%}")
+    for alert in snapshot["alerts"]:
+        st.warning(alert)
+    st.caption(snapshot["monitoring_note"])
+    db = get_session()
+    try:
+        rows = db.scalars(select(Review).order_by(desc(Review.created_at)).limit(100)).all()
+        if rows:
+            history = pd.DataFrame([{"id": r.id, "source": r.source, "product": r.product_name or r.product_id,
+                                     "sentiment": r.predicted_sentiment, "model": r.model_name,
+                                     "created_at": r.created_at, "review": r.review_text} for r in rows])
+            st.subheader("Latest stored events")
+            st.dataframe(history, use_container_width=True)
+    finally:
+        db.close()
+
+with tabs[3]:
+    st.subheader("Deep-learning model")
+    st.write("The optional DistilBERT pipeline fine-tunes a transformer on the labelled review dataset. It is a separate model artifact and is never represented as trained until its fine-tuning job has actually completed.")
+    if (transformer_path / "config.json").is_file():
+        st.success("Fine-tuned transformer artifact detected.")
+        try:
+            transformer = get_transformer(str(transformer_path))
+            dl_text = st.text_area("Review for transformer inference", key="dl_text")
+            if st.button("Run DistilBERT inference", disabled=not dl_text.strip()):
+                from src.deep_predict import predict_transformer
+                st.json(predict_transformer(transformer, [dl_text])[0])
+        except Exception as exc:
+            st.error(f"Transformer could not be loaded: {exc}")
+    else:
+        st.warning("No fine-tuned DistilBERT artifact exists yet. The training pipeline is implemented, but training must be run on a machine with sufficient RAM/compute.")
+        st.code("pip install -r requirements-deep-learning.txt\npython -m src.train_transformer --data data/raw/Reviews.csv --epochs 2 --batch-size 8")
+
+with tabs[4]:
+    st.subheader("Held-out model evaluation")
     if report_path.is_file():
         report = json.loads(report_path.read_text(encoding="utf-8"))
         test = report["held_out_test"]
         st.write(f"Selected model: **{report['selected_model']}**")
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Accuracy", f"{test['accuracy']:.4f}")
-        col2.metric("F1-score", f"{test['f1']:.4f}")
-        col3.metric("Test records", f"{test['test_rows']:,}")
-        confusion = pd.DataFrame(
-            test["confusion_matrix"],
-            index=["Actual negative", "Actual positive"],
-            columns=["Predicted negative", "Predicted positive"],
-        )
+        cols = st.columns(4)
+        cols[0].metric("Accuracy", f"{test['accuracy']:.2%}")
+        cols[1].metric("Precision", f"{test['precision']:.2%}")
+        cols[2].metric("Recall", f"{test['recall']:.2%}")
+        cols[3].metric("F1-score", f"{test['f1']:.2%}")
+        matrix = pd.DataFrame(test["confusion_matrix"], index=["Actual negative", "Actual positive"],
+                              columns=["Predicted negative", "Predicted positive"])
         st.write("Confusion matrix")
-        st.dataframe(confusion, use_container_width=True)
-        st.write("Validation comparison")
-        st.dataframe(pd.DataFrame(report["validation_comparison"]).T)
-        st.caption("Metrics are read from the saved report produced by the training run.")
+        st.dataframe(matrix, use_container_width=True)
+        st.write("Validation model comparison")
+        st.dataframe(pd.DataFrame(report["validation_comparison"]).T, use_container_width=True)
+        st.write("Dataset cleaning audit")
+        st.json(report["dataset"]["audit"])
     else:
-        st.info("No evaluation report exists. Run the training pipeline to generate genuine test metrics.")
+        st.warning("Evaluation report is missing; retrain to generate measured metrics.")
 
-with method_tab:
-    st.markdown(
-        """
-        **Label construction**
-        - 1–2 star ratings are mapped to negative.
-        - 4–5 star ratings are mapped to positive.
-        - 3-star neutral reviews are excluded.
+with tabs[5]:
+    st.markdown("""
+    **Supervised label policy**
+    - 1–2 star ratings are negative.
+    - 4–5 star ratings are positive.
+    - 3-star neutral ratings are excluded from binary training.
 
-        **Training safeguards**
-        - Stratified training/test split.
-        - TF-IDF vocabulary is fitted inside a Scikit-learn pipeline using training text only.
-        - Candidate models are compared using validation F1.
-        - The held-out test set is used only for final evaluation.
+    **Production safeguards**
+    - TF-IDF is fitted only within the training pipeline.
+    - Candidate models are selected on validation F1; the held-out test set is used once.
+    - Incoming events are validated, hashed for deduplication, timestamped and persisted.
+    - Human corrections are stored separately from model predictions.
+    - Decision margins are not presented as calibrated probabilities.
 
-        **Limitations**
-        - The selected public corpus contains food-product reviews.
-        - Star ratings are proxy labels and can disagree with review wording.
-        - The baseline is text-only and may not generalize to every Amazon category.
-        - Predictions should support human analysis, not automatically determine product quality or moderate reviews.
-        """
-    )
+    **Live data boundary**
+    - The ingestion API accepts events from sources the operator is authorised to access.
+    - Amazon does not provide unrestricted public access to all review text. Configure an authorised data provider or seller-authorised integration; do not scrape around access controls.
+    - The historical Fine Food Reviews corpus is a training/evaluation dataset, not a live feed.
+    """)
+    st.code("uvicorn api.main:app --host 0.0.0.0 --port 8000")
+    st.caption("API reference is available at /docs while the FastAPI service is running.")
