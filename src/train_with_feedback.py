@@ -51,8 +51,10 @@ def run(data_path: str, output_dir: str = "artifacts") -> dict:
     version_dir = root / "versions" / version
     version_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump(result.selected_model, version_dir / "sentiment_model.joblib")
-    # Keep a stable path for the app while retaining the immutable version.
+    joblib.dump(result.models, version_dir / "model_comparison.joblib")
+    # Keep stable paths for the app while retaining immutable versioned artifacts.
     joblib.dump(result.selected_model, root / "sentiment_model.joblib")
+    joblib.dump(result.models, root / "model_comparison.joblib")
     report = {
         "model_version": version,
         "selected_model": result.selected_name,
@@ -60,6 +62,7 @@ def run(data_path: str, output_dir: str = "artifacts") -> dict:
         "human_feedback_rows_used": len(corrected),
         "training_rows_after_merge": len(combined),
         "validation_comparison": result.comparison,
+        "held_out_test_comparison": result.test_comparison,
         "held_out_test": result.test_metrics,
         "trained_at": now.isoformat(),
     }
