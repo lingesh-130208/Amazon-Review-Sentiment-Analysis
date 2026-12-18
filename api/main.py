@@ -65,6 +65,13 @@ def models():
         {"name": "distilbert-amazon-reviews", "type": "transformer", "loaded": _transformer is not None},
     ]}
 
+def require_admin(token: str | None) -> None:
+    expected = os.getenv("ADMIN_API_TOKEN")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Set ADMIN_API_TOKEN before enabling administrative endpoints.")
+    if token != expected:
+        raise HTTPException(status_code=401, detail="Invalid admin token.")
+
 def require_model():
     if _model is None:
         raise HTTPException(status_code=503, detail="No trained Scikit-learn model artifact is installed.")
@@ -102,7 +109,9 @@ def ingest(request: IngestRequest, x_ingestion_token: str | None = Header(defaul
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.get("/v1/reviews")
-def list_reviews(limit: int = Query(default=100, ge=1, le=500), product_id: str | None = None):
+def list_reviews(limit: int = Query(default=100, ge=1, le=500), product_id: str | None = None,
+                x_admin_token: str | None = Header(default=None)):
+    require_admin(x_admin_token)
     db = get_session()
     try:
         query = select(Review).order_by(desc(Review.created_at)).limit(limit)
@@ -119,7 +128,9 @@ def list_reviews(limit: int = Query(default=100, ge=1, le=500), product_id: str 
         db.close()
 
 @app.get("/v1/analytics/products")
-def product_analytics(limit: int = Query(default=5000, ge=1, le=20000)):
+def product_analytics(limit: int = Query(default=5000, ge=1, le=20000),
+                      x_admin_token: str | None = Header(default=None)):
+    require_admin(x_admin_token)
     db = get_session()
     try:
         rows = db.scalars(select(Review).order_by(desc(Review.created_at)).limit(limit)).all()
@@ -139,11 +150,7 @@ def product_analytics(limit: int = Query(default=5000, ge=1, le=20000)):
 @app.post("/v1/reviews/{review_id}/feedback")
 def add_feedback(review_id: int, request: FeedbackRequest,
                  x_admin_token: str | None = Header(default=None)):
-    expected = os.getenv("ADMIN_API_TOKEN")
-    if not expected:
-        raise HTTPException(status_code=503, detail="Set ADMIN_API_TOKEN before enabling human feedback.")
-    if x_admin_token != expected:
-        raise HTTPException(status_code=401, detail="Invalid admin token.")
+    require_admin(x_admin_token)
     label = request.true_sentiment.strip().lower()
     if label not in {"positive", "negative"}:
         raise HTTPException(status_code=422, detail="true_sentiment must be positive or negative")
@@ -160,5 +167,6 @@ def add_feedback(review_id: int, request: FeedbackRequest,
         db.close()
 
 @app.get("/v1/monitoring")
-def monitoring():
+def monitoring(x_admin_token: str | None = Header(default=None)):
+    require_admin(x_admin_token)
     return monitoring_snapshot()
