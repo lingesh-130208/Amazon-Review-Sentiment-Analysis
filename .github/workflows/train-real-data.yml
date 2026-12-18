@@ -45,6 +45,7 @@ jobs:
       - name: Verify saved outputs
         run: |
           test -s artifacts/sentiment_model.joblib
+          test -s artifacts/model_comparison.joblib
           test -s artifacts/evaluation_report.json
           python - <<'PY'
           import json
@@ -70,6 +71,7 @@ jobs:
           name: amazon-review-trained-model-and-report
           path: |
             artifacts/sentiment_model.joblib
+            artifacts/model_comparison.joblib
             artifacts/evaluation_report.json
           retention-days: 30
           if-no-files-found: error

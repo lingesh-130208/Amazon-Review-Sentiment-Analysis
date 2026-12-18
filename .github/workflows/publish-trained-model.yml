@@ -32,11 +32,14 @@ jobs:
       - name: Validate artifact size and contents
         run: |
           test -s artifacts/sentiment_model.joblib
+          test -s artifacts/model_comparison.joblib
           test -s artifacts/evaluation_report.json
           MODEL_BYTES=$(stat -c%s artifacts/sentiment_model.joblib)
-          echo "Model size: ${MODEL_BYTES} bytes"
-          if [ "$MODEL_BYTES" -ge 90000000 ]; then
-            echo "Model exceeds the safe GitHub repository file-size threshold."
+          BUNDLE_BYTES=$(stat -c%s artifacts/model_comparison.joblib)
+          echo "Selected model size: ${MODEL_BYTES} bytes"
+          echo "Model bundle size: ${BUNDLE_BYTES} bytes"
+          if [ "$MODEL_BYTES" -ge 90000000 ] || [ "$BUNDLE_BYTES" -ge 90000000 ]; then
+            echo "Model artifact exceeds the safe GitHub repository file-size threshold."
             exit 1
           fi
           python - <<'PY'
@@ -52,7 +55,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f artifacts/sentiment_model.joblib artifacts/evaluation_report.json
+          git add -f artifacts/sentiment_model.joblib artifacts/model_comparison.joblib artifacts/evaluation_report.json
           if git diff --cached --quiet; then
             echo "No artifact changes to publish."
           else

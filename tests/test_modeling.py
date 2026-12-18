@@ -39,9 +39,10 @@ def test_models_train_and_produce_test_metrics():
     assert 0.0 <= result.test_metrics["accuracy"] <= 1.0
     assert 0.0 <= result.test_metrics["f1"] <= 1.0
     assert result.test_metrics["test_rows"] > 0
-    assert set(result.comparison) == {
-        "Multinomial Naive Bayes", "Logistic Regression", "Linear SVM"
-    }
+    expected_models = {"Multinomial Naive Bayes", "Logistic Regression", "Linear SVM"}
+    assert set(result.comparison) == expected_models
+    assert set(result.models) == expected_models
+    assert set(result.test_comparison) == expected_models
     predictions = predict_reviews(
         result.selected_model,
         ["excellent quality item", "awful broken product"],
