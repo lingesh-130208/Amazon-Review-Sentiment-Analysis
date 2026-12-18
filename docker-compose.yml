@@ -1,0 +1,29 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://reviews:reviews@db:5432/reviews
+      INGESTION_API_TOKEN: ${INGESTION_API_TOKEN:?Set INGESTION_API_TOKEN in your environment}
+      MODEL_NAME: amazon-food-finetuned-linear-svm
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: reviews
+      POSTGRES_PASSWORD: reviews
+      POSTGRES_DB: reviews
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reviews -d reviews"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - review_data:/var/lib/postgresql/data
+volumes:
+  review_data:
