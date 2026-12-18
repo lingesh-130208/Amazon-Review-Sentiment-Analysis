@@ -5,7 +5,7 @@ def test_monitoring_snapshot_has_expected_shape(monkeypatch):
     class FakeDB:
         def scalar(self, query): return 0
         def execute(self, query): return Result()
-        def scalars(self, query): return []
+        def scalars(self, query): return Result()
         def close(self): pass
     monkeypatch.setattr(drift, "get_session", lambda: FakeDB())
     result = drift.monitoring_snapshot()
