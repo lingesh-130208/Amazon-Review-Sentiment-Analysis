@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import joblib
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,9 @@ app = FastAPI(
     description="Real-time sentiment inference, authorised review ingestion, product analytics, feedback and monitoring.",
 )
 _model: Any = None
+_models: dict[str, Any] = {}
 _transformer: Any = None
-MODEL_NAME = os.getenv("MODEL_NAME", "amazon-fine-food-linear-svm")
+MODEL_NAME = os.getenv("MODEL_NAME", "Linear SVM")
 TRANSFORMER_PATH = Path(os.getenv("TRANSFORMER_MODEL_PATH", "artifacts/distilbert-amazon-reviews"))
 
 class PredictionRequest(BaseModel):
@@ -44,9 +46,14 @@ class FeedbackRequest(BaseModel):
 
 @app.on_event("startup")
 def startup() -> None:
-    global _model, _transformer
+    global _model, _models, _transformer
     init_db()
-    if DEFAULT_MODEL_PATH.is_file():
+    comparison_path = DEFAULT_MODEL_PATH.parent / "model_comparison.joblib"
+    if comparison_path.is_file():
+        _models = joblib.load(comparison_path)
+    if MODEL_NAME in _models:
+        _model = _models[MODEL_NAME]
+    elif DEFAULT_MODEL_PATH.is_file():
         _model = load_model(DEFAULT_MODEL_PATH)
     if (TRANSFORMER_PATH / "config.json").is_file():
         try:
@@ -58,6 +65,7 @@ def startup() -> None:
 @app.get("/health")
 def health():
     return {"status": "ok", "model_loaded": _model is not None,
+            "available_classifiers": list(_models.keys()),
             "transformer_loaded": _transformer is not None, "model_name": MODEL_NAME}
 
 @app.get("/v1/models")
@@ -98,10 +106,11 @@ def predict(request: PredictionRequest, x_api_token: str | None = Header(default
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.post("/v1/explain")
-def explain(request: PredictionRequest, x_api_token: str | None = Header(default=None)):
+def explain(request: PredictionRequest, model_name: str | None = Query(default=None),
+            x_api_token: str | None = Header(default=None)):
     require_api_access(x_api_token)
     try:
-        return explain_prediction(require_model(), request.review_text)
+        return explain_prediction(require_model(model_name), request.review_text)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
