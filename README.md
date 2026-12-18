@@ -1,97 +1,75 @@
-# Amazon Product Review Sentiment Analysis
+# Amazon Product Review Intelligence
 
-An end-to-end, reproducible machine-learning project that classifies Amazon product review text as **positive** or **negative**. This repository is designed for real review data and repeatable evaluation—not hard-coded demo predictions.
+A real-data sentiment-analysis and review-operations platform. The repository contains a trained Scikit-learn model, repeatable training/evaluation, a Streamlit operations UI, a FastAPI inference/ingestion service, persistent review storage, authenticated feedback, monitoring, Docker packaging, and an optional transformer fine-tuning pipeline.
 
-## Codomax Week 3 requirements
+## Internship scope implemented
 
-- Load and clean product-review text.
-- Convert text into numerical features using TF-IDF.
-- Create a stratified training/test split.
-- Train Scikit-learn classification models.
-- Predict sentiment for previously unseen reviews.
-- Evaluate using accuracy and F1-score.
-- Use Python, Google Colab, Pandas, NumPy and Scikit-learn.
+- Load and clean real review text.
+- Convert text to numerical features using TF-IDF.
+- Stratified train/validation/test evaluation with leakage-safe preprocessing.
+- Compare Scikit-learn classifiers and select by validation F1.
+- Predict previously unseen review text.
+- Report accuracy, precision, recall, F1 and confusion matrix.
+- Keep the original Python, Pandas, NumPy and Scikit-learn workflow reproducible.
 
-## Dataset
+## Existing verified baseline
 
-Default source: [Amazon Fine Food Reviews on Kaggle](https://www.kaggle.com/datasets/snap/amazon-fine-food-reviews). A public mirror of the original CSV is available at [Hugging Face](https://huggingface.co/datasets/jhan21/amazon-food-reviews-dataset/blob/main/Reviews.csv). The corpus contains 568,454 historical food-product reviews (October 1999–October 2012), not every Amazon product category and not a live feed. Download `Reviews.csv` and place it at `data/raw/Reviews.csv`, or set `AMAZON_REVIEWS_CSV` to its path. Raw data and credentials are deliberately excluded from Git.
+The committed `artifacts/evaluation_report.json` was produced by a successful full-corpus GitHub Actions training run. It records 568,454 source rows and 363,422 usable rows after cleaning/deduplication. The selected model is Linear SVM. Held-out test metrics: accuracy 94.26%, precision 97.68%, recall 95.46%, F1 96.56%. The binary dataset is imbalanced, so consult macro-F1 and the class-level report rather than accuracy alone. Ratings are proxy labels, not human-annotated sentiment ground truth.
 
-### Label policy
+## Working application capabilities
 
-- 1–2 stars: negative (0)
-- 4–5 stars: positive (1)
-- 3 stars: neutral; excluded from binary classification
-- Missing review text and invalid ratings are excluded and counted.
-- Identical review text with conflicting binary labels is excluded as ambiguous. Remaining duplicate review text is deduplicated before splitting, preventing identical text from crossing train/test partitions.
+- Single-review inference using the saved model artifact.
+- Batch CSV prediction and result export.
+- Incoming event form in Streamlit with validation, deduplication and persistent storage.
+- FastAPI endpoint for authorised review-source webhooks.
+- Authenticated review history, product sentiment aggregates and human feedback.
+- Operational monitoring of prediction volume and accuracy on human-labelled feedback.
+- Optional DistilBERT fine-tuning and inference path; it is not marked trained until a real training run produces its artifact and report.
 
-Star ratings are proxy labels, not human-annotated sentiment ground truth. See limitations below.
-
-## Setup
-
-Python 3.10–3.12 is recommended.
+## Quick start
 
 ```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-## Train and evaluate
-
-```bash
-python -m src.train --data data/raw/Reviews.csv --output artifacts
-```
-
-The pipeline cleans data, performs a stratified split, compares Multinomial Naive Bayes, Logistic Regression and Linear SVM using validation F1, refits the selected model on the training partition, and evaluates once on the held-out test partition. TF-IDF is fitted inside the pipeline on training data only, preventing vocabulary leakage. The command saves `sentiment_model.joblib` and `evaluation_report.json`.
-
-## Run the application
-
-```bash
+pip install -r requirements-api.txt
 streamlit run app.py
 ```
 
-Train first. The app intentionally does not produce predictions until a real trained model exists. It supports single-review classification and batch CSV classification, and displays saved test metrics only when a genuine evaluation report is present.
+API:
+```bash
+# Set INGESTION_API_TOKEN and ADMIN_API_TOKEN first.
+uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose, API examples, credentials, transformer training, persistence and source integration.
+
+## Real-time data boundary
+
+The service processes incoming review events immediately after they are submitted to the app or delivered by an authorised provider webhook. It does not claim to autonomously collect all Amazon reviews. Amazon's official Customer Feedback API returns review-topic/trend insights and is refreshed weekly; its documented marketplace list currently excludes India. For continuous individual review text, configure a provider that is authorised to supply it. The system does not bypass access controls or fabricate live records.
+
+## Dataset
+
+The model was trained on the historical Amazon Fine Food Reviews corpus (October 1999–October 2012). It is a real dataset but not a live feed and not representative of every Amazon product category. Raw data is not redistributed in this repository. See the [Kaggle dataset](https://www.kaggle.com/datasets/snap/amazon-fine-food-reviews) and its source terms.
 
 ## Tests
 
 ```bash
-pytest
+pytest -q
+python -m compileall -q app.py api src tests
 ```
 
-## Full-dataset training on GitHub Actions
-
-The workflow `.github/workflows/train-real-data.yml` downloads the public source CSV, validates its columns and file size, trains on the full available dataset, evaluates the held-out test split, and publishes the trained model plus its real evaluation report as a 30-day GitHub Actions artifact. Open the repository's **Actions** tab and select **Train on real Amazon review data** to inspect or rerun the workflow. Do not quote any metric until that workflow has completed successfully and the generated report has been inspected.
-
-## Google Colab
-
-Open `notebooks/Amazon_Review_Sentiment_Analysis.ipynb` in Google Colab. It will accept a CSV upload or a dataset path and reproduce the preprocessing, feature extraction, training and evaluation workflow. Never commit Kaggle API tokens.
-
-## Repository layout
+## Project layout
 
 ```text
-app.py
-src/                   reusable data, preprocessing, modeling and prediction code
-notebooks/             Colab notebook
- tests/                 automated tests
-data/raw/               local source dataset (git-ignored)
-artifacts/              model and evaluation output (git-ignored)
-reports/generated/      generated reports (git-ignored)
+app.py                       Streamlit operations dashboard
+api/main.py                  FastAPI prediction and ingestion API
+src/                         preprocessing, models, storage, ingestion, monitoring
+src/deep_learning.py         optional DistilBERT fine-tuning
+artifacts/                   trained Scikit-learn model and evaluation report
+notebooks/                   Google Colab workflow
+tests/                       automated tests
+Dockerfile                   API container
+docker-compose.yml           API + PostgreSQL local stack
 ```
 
-## Limitations and responsible use
+## Responsible use
 
-- The selected corpus is food-product reviews; performance may differ on electronics, apparel, books and other categories.
-- Ratings are weak labels and may disagree with the text's expressed sentiment.
-- The baseline is text-only; it does not model product metadata, sarcasm, aspect-level sentiment or changing language.
-- Predictions are model outputs, not verified facts about a product.
-- Do not automatically publish, suppress or moderate customer reviews using this model without human review and a separate risk assessment.
-
-## Reproducibility
-
-The evaluation report records cleaning counts, class counts, selected model, validation comparison, held-out metrics and split seed. Do not publish performance numbers unless they come from a completed run on the stated dataset version and configuration.
-
-## License and dataset attribution
-
-Code is licensed under the MIT License. The dataset is not redistributed here; users must follow the current source dataset terms and attribution requirements.
+Predictions are decision support, not ground truth. Review star ratings are weak labels; sarcasm, domain shift, multilingual reviews and product-specific vocabulary can reduce performance. Human review is required before consequential product or moderation decisions. Keep secrets out of Git and use persistent managed storage in production.
