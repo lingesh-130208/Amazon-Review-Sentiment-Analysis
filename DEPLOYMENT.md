@@ -70,7 +70,7 @@ The DistilBERT pipeline is implemented separately so normal app/API installation
 
 ```bash
 pip install -r requirements-deep-learning.txt
-python -m src.train_transformer --data data/raw/Reviews.csv --epochs 2 --batch-size 8
+python -m src.train_transformer --data data/raw/Reviews.csv --epochs 2 --batch-size 4 --max-length 192
 ```
 
 Fine-tuning 363k+ usable reviews is compute-intensive. Use a CUDA GPU with sufficient VRAM for practical training; reduce batch size or max sequence length when necessary. The pipeline saves a model, tokenizer and measured evaluation report under `artifacts/distilbert-amazon-reviews/`. The app/API only exposes transformer inference after that artifact exists. Do not report the transformer as trained before a successful run and review of its metrics.
