@@ -14,7 +14,7 @@ A real-data sentiment-analysis and review-operations platform. The repository co
 
 ## Existing verified baseline
 
-The committed `artifacts/evaluation_report.json` was produced by a successful full-corpus GitHub Actions training run. It records 568,454 source rows and 363,422 usable rows after cleaning/deduplication. The selected model is Linear SVM. All three fitted Scikit-learn candidates (Multinomial Naive Bayes, Logistic Regression and Linear SVM) are saved as deployable artifacts so the dashboard/API can switch models. Held-out test metrics: accuracy 94.26%, precision 97.68%, recall 95.46%, F1 96.56%. The binary dataset is imbalanced, so consult macro-F1 and the class-level report rather than accuracy alone. Ratings are proxy labels, not human-annotated sentiment ground truth.
+The committed `artifacts/evaluation_report.json` was produced by a successful full-corpus GitHub Actions training run. It records 568,454 source rows and 363,422 usable rows after cleaning/deduplication. The selected model is Linear SVM. All three fitted Scikit-learn candidates (Multinomial Naive Bayes, Logistic Regression and Linear SVM) are saved as deployable artifacts so the dashboard/API can switch models. The currently published evaluation report shown in the dashboard records held-out test metrics: accuracy 94.22%, precision 97.67%, recall 95.43%, F1 96.53%. The binary dataset is imbalanced, so consult macro-F1 and the class-level report rather than accuracy alone. Ratings are proxy labels, not human-annotated sentiment ground truth.
 
 ## Working application capabilities
 
