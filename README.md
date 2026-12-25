@@ -39,7 +39,7 @@ API:
 uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose, API examples, credentials, transformer training, persistence and source integration.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Docker Compose, API examples, credentials, transformer training, persistence and source integration. For free public hosting of the Streamlit dashboard, follow [STREAMLIT_DEPLOY.md](STREAMLIT_DEPLOY.md) and deploy `app.py` on [Streamlit Community Cloud](https://share.streamlit.io/).
 
 ## Real-time data boundary
 
