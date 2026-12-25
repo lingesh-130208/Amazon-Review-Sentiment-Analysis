@@ -19,8 +19,46 @@ from src.explain import explain_prediction
 from src.topic_modeling import discover_themes
 
 st.set_page_config(page_title="Review Intelligence", page_icon="🛍️", layout="wide")
-st.title("Amazon Product Review Intelligence")
-st.caption("Real trained-model inference • review ingestion • feedback monitoring • reproducible evaluation")
+
+# Premium glassmorphism interface — presentation only; model logic and metrics remain unchanged.
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root { --ink:#eaf1ff; --muted:#9aabc7; --line:rgba(148,172,211,.16); }
+html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+.stApp { background:radial-gradient(ellipse at 12% 0%,rgba(39,103,190,.22),transparent 34%),radial-gradient(ellipse at 92% 8%,rgba(111,65,190,.18),transparent 30%),linear-gradient(145deg,#07101f 0%,#0a1426 48%,#0c172b 100%); color:var(--ink); }
+[data-testid="stHeader"] { background:rgba(7,16,31,.72); }
+[data-testid="stSidebar"] { background:linear-gradient(180deg,#0d1b31,#091426); border-right:1px solid var(--line); }
+[data-testid="stSidebar"] * { color:#dce8ff; }
+.block-container { max-width:1440px; padding-top:2.2rem; padding-bottom:3rem; }
+.hero { position:relative; overflow:hidden; padding:30px 34px; margin:0 0 24px; border:1px solid rgba(135,173,235,.25); border-radius:24px; background:linear-gradient(115deg,rgba(24,53,91,.88),rgba(22,31,59,.82) 55%,rgba(58,39,91,.72)); box-shadow:0 22px 70px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.10); }
+.hero:after { content:""; position:absolute; width:310px;height:310px;right:-90px;top:-170px;border-radius:50%;background:rgba(80,157,255,.18);filter:blur(8px); }
+.eyebrow { color:#8fc5ff; font-size:11px; font-weight:800; letter-spacing:2.2px; text-transform:uppercase; margin-bottom:10px; }
+.hero h1 { font-family:'Space Grotesk',sans-serif; font-size:clamp(28px,4vw,42px); line-height:1.1; letter-spacing:-1.5px; color:#f4f8ff; margin:0 0 10px; font-weight:700; }
+.hero p { color:#b8c9e5; font-size:14px; margin:0; max-width:760px; }
+.hero-pill { display:inline-block; margin-top:18px; padding:7px 12px; border:1px solid rgba(123,190,255,.28); border-radius:999px; color:#bfe1ff; background:rgba(51,129,213,.13); font-size:11px; font-weight:700; letter-spacing:.4px; }
+h2,h3 { font-family:'Space Grotesk',sans-serif !important; color:#edf4ff !important; letter-spacing:-.35px; }
+[data-testid="stMetric"] { background:linear-gradient(145deg,rgba(26,44,72,.88),rgba(15,27,47,.82)); border:1px solid var(--line); padding:17px 18px; border-radius:17px; box-shadow:0 12px 28px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.06); }
+[data-testid="stMetricLabel"] { color:#a9bbd7 !important; font-size:12px !important; }
+[data-testid="stMetricValue"] { color:#f4f8ff !important; font-family:'Space Grotesk',sans-serif; font-size:28px !important; }
+[data-testid="stTabs"] [role="tablist"] { gap:7px; border-bottom:1px solid var(--line); }
+[data-testid="stTabs"] button[role="tab"] { border:1px solid transparent; border-radius:11px 11px 0 0; color:#9fb1ce; padding:10px 15px; }
+[data-testid="stTabs"] button[aria-selected="true"] { color:#eaf4ff; background:rgba(61,126,204,.16); border-color:rgba(117,174,241,.25); }
+.stButton>button,.stDownloadButton>button { border:1px solid rgba(122,177,245,.35); border-radius:11px; background:linear-gradient(135deg,#2878d4,#5b62d6); color:white; font-weight:700; box-shadow:0 8px 22px rgba(32,102,190,.22); transition:all .18s ease; }
+.stButton>button:hover,.stDownloadButton>button:hover { border-color:#9bcaff; transform:translateY(-1px); box-shadow:0 12px 28px rgba(32,102,190,.3); }
+.stTextInput input,.stTextArea textarea,.stSelectbox [data-baseweb="select"],.stFileUploader section { background:rgba(8,18,34,.72) !important; border-color:rgba(136,164,207,.25) !important; border-radius:12px !important; color:#edf4ff !important; }
+[data-testid="stDataFrame"],[data-testid="stTable"] { border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+[data-testid="stAlert"] { border-radius:13px; border:1px solid var(--line); }
+hr { border-color:var(--line); } footer { visibility:hidden; }
+@media(max-width:700px){ .block-container{padding:1rem .8rem 2rem;} .hero{padding:23px 20px;border-radius:18px;} [data-testid="stMetricValue"]{font-size:23px !important;} }
+</style>
+<div class="hero">
+  <div class="eyebrow">REVIEW INTELLIGENCE PLATFORM · ML ANALYTICS</div>
+  <h1>Amazon Product Review Intelligence</h1>
+  <p>Turn customer feedback into clear product signals with sentiment classification, batch analysis, model evaluation and review monitoring.</p>
+  <span class="hero-pill">● TRAINED ML PIPELINE &nbsp; · &nbsp; REVIEW ANALYTICS WORKSPACE</span>
+</div>
+""", unsafe_allow_html=True)
 
 # Production deployments must set a dashboard password in the hosting platform's secret manager.
 dashboard_password = os.getenv("DASHBOARD_PASSWORD")
